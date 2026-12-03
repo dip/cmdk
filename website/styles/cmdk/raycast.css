@@ -482,7 +482,7 @@
   animation-duration: 0.2s;
   animation-timing-function: ease;
   animation-fill-mode: forwards;
-  transform-origin: var(--radix-popover-content-transform-origin);
+  transform-origin: 100% 100%;
 
   &[data-state='open'] {
     animation-name: slideIn;

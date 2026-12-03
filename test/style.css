@@ -1,3 +1,30 @@
 [cmdk-item][aria-selected='true'] {
   color: red;
 }
+
+/* Exit animation for the nested popover fixture */
+@keyframes nestedOut {
+  to {
+    opacity: 0;
+  }
+}
+
+[data-testid='nested-popover'][data-state='closed'] {
+  animation: nestedOut 150ms ease forwards;
+}
+
+/* Enter and exit animation for the Dialog */
+[cmdk-overlay] {
+  opacity: 0;
+  transition: opacity 200ms;
+}
+
+[cmdk-overlay][data-state='open'] {
+  opacity: 1;
+}
+
+@starting-style {
+  [cmdk-overlay][data-state='open'] {
+    opacity: 0;
+  }
+}

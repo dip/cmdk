@@ -1,4 +1,4 @@
-import styles from './icons.module.scss'
+import styles from './icons.module.css'
 
 export function FigmaIcon() {
   return (

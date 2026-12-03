@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 test.describe('props', async () => {
   test('results do not change when filtering is disabled', async ({ page }) => {
     await page.goto('/props?shouldFilter=false')
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
     await expect(page.locator(`[cmdk-item]`)).toHaveCount(2)
     await page.locator(`[cmdk-input]`).type('z')
     await expect(page.locator(`[cmdk-item]`)).toHaveCount(2)
@@ -10,6 +11,7 @@ test.describe('props', async () => {
 
   test('results match against custom filter', async ({ page }) => {
     await page.goto('/props?customFilter=true')
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
     await page.locator(`[cmdk-input]`).type(`ant`)
     await expect(page.locator(`[cmdk-item]`)).toHaveAttribute('data-value', 'ant')
   })
@@ -23,6 +25,7 @@ test.describe('props', async () => {
 
   test('keep controlled value if empty results', async ({ page }) => {
     await page.goto('/props')
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
     await expect(page.locator(`[data-testid=value]`)).toHaveText('ant')
     await page.locator(`[cmdk-input]`).fill('d')
     await expect(page.locator(`[data-testid=value]`)).toHaveText('')

@@ -55,7 +55,8 @@
   max-width: 640px;
 
   &:after {
-    background-image: radial-gradient(at 27% 37%, hsla(215, 98%, 61%, 1) 0px, transparent 50%),
+    background-image:
+      radial-gradient(at 27% 37%, hsla(215, 98%, 61%, 1) 0px, transparent 50%),
       radial-gradient(at 97% 21%, hsla(256, 98%, 72%, 1) 0px, transparent 50%),
       radial-gradient(at 52% 99%, hsla(354, 98%, 61%, 1) 0px, transparent 50%),
       radial-gradient(at 10% 29%, hsla(133, 96%, 67%, 1) 0px, transparent 50%),
@@ -251,13 +252,30 @@
     top: 0;
     position: absolute;
     left: 0;
+    /* The View Transitions API morphs this pill to the newly selected theme */
+    view-transition-name: active-pill;
   }
 
   .arrow {
     color: var(--gray11);
     user-select: none;
     position: absolute;
+    opacity: 0;
+    transform: translateX(0);
+    transition:
+      opacity 0.2s ease,
+      transform 0.2s ease;
   }
+
+  .arrow[data-show='true'] {
+    opacity: 1;
+    transform: translateX(var(--arrow-x, 0));
+  }
+}
+
+.cmdkDemo {
+  /* The View Transitions API crossfades the demo when the theme changes */
+  view-transition-name: cmdk-demo;
 }
 
 .header {
@@ -289,7 +307,9 @@
     &[aria-selected='true'] {
       background: #ffffff;
       color: var(--gray12);
-      box-shadow: 0px 2px 5px -2px rgb(0 0 0 / 15%), 0 1px 3px -1px rgb(0 0 0 / 20%);
+      box-shadow:
+        0px 2px 5px -2px rgb(0 0 0 / 15%),
+        0 1px 3px -1px rgb(0 0 0 / 20%);
     }
   }
 }
@@ -395,7 +415,9 @@
     border-radius: inherit;
     padding: var(--size);
     background: linear-gradient(to top, var(--gray1), var(--gray7));
-    mask: linear-gradient(black, black) content-box, linear-gradient(black, black);
+    mask:
+      linear-gradient(black, black) content-box,
+      linear-gradient(black, black);
     mask-composite: exclude;
     transform: translateZ(0);
 
@@ -449,6 +471,17 @@
 
   .footerText {
     animation: showFooter 1s linear forwards 3s;
+  }
+
+  .raunoSignature,
+  .pacoSignature {
+    animation: hideSignature 0.3s ease forwards 2.5s;
+  }
+}
+
+@keyframes hideSignature {
+  to {
+    opacity: 0;
   }
 }
 

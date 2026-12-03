@@ -6,43 +6,23 @@
     "dev": "next dev",
     "build": "pnpm -F 'cmdk-website^...' build && next build",
     "start": "next start",
-    "lint": "eslint --ext .tsx"
+    "lint": "eslint ."
   },
   "dependencies": {
-    "@radix-ui/react-popover": "^0.1.6",
     "cmdk": "workspace:*",
-    "copy-to-clipboard": "^3.3.1",
-    "framer-motion": "^6.5.1",
-    "next": "13.5.1",
-    "next-seo": "^5.5.0",
-    "next-themes": "^0.2.0",
-    "prism-react-renderer": "^1.3.5",
-    "react": "18.2.0",
-    "react-dom": "18.2.0",
-    "sass": "^1.53.0"
+    "copy-to-clipboard": "^4.0.2",
+    "next": "16.5.0",
+    "next-themes": "^0.4.6",
+    "prism-react-renderer": "^2.4.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@types/node": "18.0.4",
-    "@types/react": "18.0.15",
-    "@types/react-dom": "18.0.6",
-    "babel-eslint": "^10.1.0",
-    "eslint": "^8.19.0",
-    "eslint-config-next": "12.2.2",
-    "eslint-config-prettier": "^8.5.0",
-    "eslint-plugin-prettier": "^4.2.1",
-    "eslint-plugin-react": "^7.30.1",
-    "husky": "^8.0.1",
-    "lint-staged": "^13.0.3",
-    "typescript": "4.7.4"
-  },
-  "lint-staged": {
-    "*.{tsx},*.{ts},*.{mdx}": [
-      "eslint --fix"
-    ]
-  },
-  "husky": {
-    "hooks": {
-      "pre-commit": "lint-staged"
-    }
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.0",
+    "typescript": "5.9.3"
   }
 }

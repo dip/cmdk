@@ -26,7 +26,10 @@
     right: 12px;
     color: var(--gray11);
     cursor: copy;
-    transition: color 150ms ease, background 150ms ease, transform 150ms ease;
+    transition:
+      color 150ms ease,
+      background 150ms ease,
+      transform 150ms ease;
 
     &:hover {
       color: var(--gray12);
