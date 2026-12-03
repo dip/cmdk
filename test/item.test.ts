@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test'
 test.describe('item', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/item')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('mounted item matches search', async ({ page }) => {
@@ -58,6 +60,8 @@ test.describe('item', async () => {
 test.describe('item advanced', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/item-advanced')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('re-rendering re-matches implicit textContent value', async ({ page }) => {

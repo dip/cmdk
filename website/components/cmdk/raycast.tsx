@@ -1,6 +1,5 @@
 import React from 'react'
 import { useTheme } from 'next-themes'
-import * as Popover from '@radix-ui/react-popover'
 import { Command } from 'cmdk'
 import { Logo, LinearIcon, FigmaIcon, SlackIcon, YouTubeIcon, RaycastIcon } from 'components'
 
@@ -8,7 +7,7 @@ export function RaycastCMDK() {
   const { resolvedTheme: theme } = useTheme()
   const [value, setValue] = React.useState('linear')
   const inputRef = React.useRef<HTMLInputElement | null>(null)
-  const listRef = React.useRef(null)
+  const listRef = React.useRef<HTMLDivElement | null>(null)
 
   React.useEffect(() => {
     inputRef?.current?.focus()
@@ -113,22 +112,45 @@ function Item({
   )
 }
 
+/** React's useLayoutEffect warns during SSR, use useEffect there instead. */
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
+
 function SubCommand({
   inputRef,
   listRef,
   selectedValue,
 }: {
-  inputRef: React.RefObject<HTMLInputElement>
-  listRef: React.RefObject<HTMLElement>
+  inputRef: React.RefObject<HTMLInputElement | null>
+  listRef: React.RefObject<HTMLDivElement | null>
   selectedValue: string
 }) {
   const [open, setOpen] = React.useState(false)
+  const [exiting, setExiting] = React.useState(false)
+  const exitingRef = React.useRef(false)
+  const triggerRef = React.useRef<HTMLButtonElement | null>(null)
+  const popoverRef = React.useRef<HTMLDivElement | null>(null)
+  const prevOpenRef = React.useRef(open)
+
+  function setExitingState(value: boolean) {
+    exitingRef.current = value
+    setExiting(value)
+  }
+
+  /** Keep the submenu mounted while its exit animation plays. */
+  if (prevOpenRef.current !== open) {
+    prevOpenRef.current = open
+    setExitingState(!open)
+  }
 
   React.useEffect(() => {
     function listener(e: KeyboardEvent) {
       if (e.key === 'k' && e.metaKey) {
         e.preventDefault()
         setOpen((o) => !o)
+      }
+
+      if (e.key === 'Escape') {
+        setOpen(false)
       }
     }
 
@@ -138,6 +160,78 @@ function SubCommand({
       document.removeEventListener('keydown', listener)
     }
   }, [])
+
+  /** Show the popover and move focus into it. */
+  useIsomorphicLayoutEffect(() => {
+    const element = popoverRef.current
+    if (!element || !open) return
+    if (!element.matches(':popover-open')) element.showPopover()
+    element.querySelector<HTMLElement>(`[cmdk-input]`)?.focus()
+  }, [open])
+
+  /** Anchor the popover above the top end of its trigger while open. */
+  useIsomorphicLayoutEffect(() => {
+    const element = popoverRef.current
+    const trigger = triggerRef.current
+    if (!open || !element || !trigger) return
+
+    const position = () => {
+      const rect = trigger.getBoundingClientRect()
+      element.style.bottom = `${window.innerHeight - rect.top + 16}px`
+      element.style.right = `${window.innerWidth - rect.right}px`
+    }
+
+    position()
+    window.addEventListener('resize', position)
+    return () => window.removeEventListener('resize', position)
+  }, [open])
+
+  /** Close when clicking outside of the popover and its trigger. */
+  React.useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      const element = popoverRef.current
+      const trigger = triggerRef.current
+      if (!element || !trigger) return
+      if (element.contains(event.target as Node) || trigger.contains(event.target as Node)) return
+      setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => document.removeEventListener('pointerdown', onPointerDown, true)
+  }, [open])
+
+  /**
+   * Unmount after the exit animation finished, then restore focus to the
+   * demo's search input, as the previous `onCloseAutoFocus` did.
+   */
+  React.useEffect(() => {
+    if (open || !exiting) return
+    const element = popoverRef.current
+    if (!element) {
+      setExitingState(false)
+      return
+    }
+
+    const finish = () => {
+      if (element.matches(':popover-open')) element.hidePopover()
+      inputRef?.current?.focus()
+      setExitingState(false)
+    }
+
+    const style = getComputedStyle(element)
+    const duration = ((parseFloat(style.animationDuration) || 0) + (parseFloat(style.animationDelay) || 0)) * 1000
+
+    if (duration > 0) {
+      element.addEventListener('animationend', finish, { once: true })
+      const timer = setTimeout(finish, duration + 50)
+      return () => {
+        element.removeEventListener('animationend', finish)
+        clearTimeout(timer)
+      }
+    }
+
+    finish()
+  }, [open, exiting, inputRef])
 
   React.useEffect(() => {
     const el = listRef.current
@@ -151,22 +245,38 @@ function SubCommand({
     }
   }, [open, listRef])
 
+  if (!open && !exiting) return null
+
+  const dataState = exiting ? 'closed' : 'open'
   return (
-    <Popover.Root open={open} onOpenChange={setOpen} modal>
-      <Popover.Trigger cmdk-raycast-subcommand-trigger="" onClick={() => setOpen(true)} aria-expanded={open}>
+    <>
+      <button
+        ref={triggerRef}
+        cmdk-raycast-subcommand-trigger=""
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+      >
         Actions
         <kbd>⌘</kbd>
         <kbd>K</kbd>
-      </Popover.Trigger>
-      <Popover.Content
-        side="top"
-        align="end"
+      </button>
+      <div
+        ref={popoverRef}
+        data-state={dataState}
+        {...({ popover: 'manual' } as any)}
         className="raycast-submenu"
-        sideOffset={16}
-        alignOffset={0}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault()
-          inputRef?.current?.focus()
+        style={{
+          // Reset the popover element's user-agent styles and shrink-wrap it
+          // against its bottom-right anchor instead of stretching the viewport
+          background: 'transparent',
+          border: 'none',
+          padding: 0,
+          color: 'inherit',
+          overflow: 'visible',
+          top: 'auto',
+          left: 'auto',
+          width: 'auto',
+          height: 'auto',
         }}
       >
         <Command>
@@ -192,8 +302,8 @@ function SubCommand({
           </Command.List>
           <Command.Input placeholder="Search for actions..." />
         </Command>
-      </Popover.Content>
-    </Popover.Root>
+      </div>
+    </>
   )
 }
 

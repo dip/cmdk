@@ -152,7 +152,9 @@ You can make the arrow keys wrap around the list (when you reach the end, it goe
 
 ### Dialog `[cmdk-dialog]` `[cmdk-overlay]`
 
-Props are forwarded to [Command](#command-cmdk-root). Composes Radix UI's Dialog component. The overlay is always rendered. See the [Radix Documentation](https://www.radix-ui.com/docs/primitives/components/dialog) for more information. Can be controlled with the `open` and `onOpenChange` props.
+Props are forwarded to [Command](#command-cmdk-root). Renders the command menu in a dialog elevated to the top layer using the browser's native [Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), with no third-party dialog dependency. The overlay is always rendered. Can be controlled with the `open` and `onOpenChange` props.
+
+The dialog closes on Escape and clicks outside, moves focus into the search input when opened, keeps Tab focus within the dialog, and locks body scrolling while open. When closing, the dialog stays mounted briefly so its exit animation can play, then unmounts.
 
 ```tsx
 const [open, setOpen] = React.useState(false)
@@ -164,18 +166,39 @@ return (
 )
 ```
 
-You can provide a `container` prop that accepts an HTML element that is forwarded to Radix UI's Dialog Portal component to specify which element the Dialog should portal into (defaults to `body`). See the [Radix Documentation](https://www.radix-ui.com/docs/primitives/components/dialog#portal) for more information.
+The popover element receives the browser's default popover styles. The overlay (`[cmdk-overlay]`) is styled by the package to be invisible and cover the viewport, so style it yourself, for example:
 
-```tsx
-const containerElement = React.useRef(null)
-
-return (
-  <>
-    <Command.Dialog container={containerElement.current} />
-    <div ref={containerElement} />
-  </>
-)
+```css
+[cmdk-overlay] {
+  background: rgba(0, 0, 0, 0.5);
+}
 ```
+
+Both the overlay and dialog expose `data-state="open"` while shown and `data-state="closed"` while animating out. Animate the dialog with `@starting-style` for the entrance and a `data-state`-driven transition for the exit:
+
+```css
+[cmdk-dialog] {
+  opacity: 0;
+  transform: scale(0.98);
+  transition:
+    opacity 150ms,
+    transform 150ms;
+}
+
+[cmdk-dialog][data-state='open'] {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  [cmdk-dialog][data-state='open'] {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+```
+
+You can provide a `container` prop that accepts an HTML element the Dialog should render into. By default the Dialog is rendered in place and elevated to the top layer by the Popover API, so a portal is rarely needed.
 
 ### Input `[cmdk-input]`
 

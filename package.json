@@ -9,15 +9,16 @@
     "format": "prettier '**/*.{js,jsx,ts,tsx,json,md,mdx,css,scss,yaml,yml}' --write",
     "preinstall": "npx only-allow pnpm",
     "test:format": "prettier '**/*.{js,jsx,ts,tsx,json,md,mdx,css,scss,yaml,yml}' --check",
+    "postinstall": "husky",
     "test": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "1.51.0",
-    "husky": "^8.0.1",
-    "lint-staged": "15.2.0",
-    "prettier": "2.7.1",
-    "tsup": "8.0.1",
-    "typescript": "4.6.4"
+    "@playwright/test": "1.65.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.2",
+    "tsup": "^9.0.0",
+    "typescript": "5.9.3"
   },
   "packageManager": "pnpm@8.8.0",
   "lint-staged": {

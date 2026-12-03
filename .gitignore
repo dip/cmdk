@@ -15,3 +15,5 @@ build/
 dist/
 node_modules/
 .vercel
+test-results/
+playwright-report/

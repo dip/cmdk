@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test'
 test.describe('basic behavior', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('input props are forwarded', async ({ page }) => {

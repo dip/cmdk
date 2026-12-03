@@ -25,14 +25,11 @@
     "react": "^18 || ^19 || ^19.0.0-rc",
     "react-dom": "^18 || ^19 || ^19.0.0-rc"
   },
-  "dependencies": {
-    "@radix-ui/react-compose-refs": "^1.1.1",
-    "@radix-ui/react-dialog": "^1.1.6",
-    "@radix-ui/react-id": "^1.1.0",
-    "@radix-ui/react-primitive": "^2.0.2"
-  },
   "devDependencies": {
-    "@types/react": "18.0.15"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "sideEffects": false,
   "repository": {

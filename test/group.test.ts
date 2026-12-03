@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test'
 test.describe('group', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/group')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('groups are shown/hidden based on item matches', async ({ page }) => {

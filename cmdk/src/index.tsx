@@ -1,11 +1,8 @@
 'use client'
 
-import * as RadixDialog from '@radix-ui/react-dialog'
+import { createPortal } from 'react-dom'
 import * as React from 'react'
 import { commandScore } from './command-score'
-import { Primitive } from '@radix-ui/react-primitive'
-import { useId } from '@radix-ui/react-id'
-import { composeRefs } from '@radix-ui/react-compose-refs'
 
 type Children = { children?: React.ReactNode }
 type DivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>
@@ -25,15 +22,23 @@ type SeparatorProps = DivProps & {
   /** Whether this separator should always be rendered. Useful if you disable automatic filtering. */
   alwaysRender?: boolean
 }
-type DialogProps = RadixDialog.DialogProps &
-  CommandProps & {
-    /** Provide a className to the Dialog overlay. */
-    overlayClassName?: string
-    /** Provide a className to the Dialog content. */
-    contentClassName?: string
-    /** Provide a custom element the Dialog should portal into. */
-    container?: HTMLElement
-  }
+type DialogProps = CommandProps & {
+  /** Whether the Dialog is open. */
+  open?: boolean
+  /** Event handler called when the Dialog is opened or closed. */
+  onOpenChange?: (open: boolean) => void
+  /** Provide a className to the Dialog overlay. */
+  overlayClassName?: string
+  /** Provide a className to the Dialog content. */
+  contentClassName?: string
+  /**
+   * Provide a custom element the Dialog should render into.
+   * By default the Dialog is rendered in place and elevated to the top layer
+   * by the [Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API),
+   * so a portal is rarely needed.
+   */
+  container?: HTMLElement
+}
 type ListProps = Children &
   DivProps & {
     /**
@@ -158,7 +163,12 @@ const ITEM_SELECTOR = `[cmdk-item=""]`
 const VALID_ITEM_SELECTOR = `${ITEM_SELECTOR}:not([aria-disabled="true"])`
 const SELECT_EVENT = `cmdk-item-select`
 const VALUE_ATTR = `data-value`
+/** Elements that can receive keyboard focus, used by the Dialog's focus trap. */
+const FOCUSABLE_SELECTOR = `button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])`
 const defaultFilter: CommandFilter = (value, search, keywords) => commandScore(value, search, keywords)
+
+/** Radix's `useId` is no longer needed, React ships its own since 18. */
+const useId = React.useId
 
 const CommandContext = React.createContext<Context>(undefined)
 const useCommand = () => React.useContext(CommandContext)
@@ -514,8 +524,8 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>((props, forwarded
         index + change < 0
           ? items[items.length - 1]
           : index + change === items.length
-          ? items[0]
-          : items[index + change]
+            ? items[0]
+            : items[index + change]
     }
 
     if (newSelected) store.setState('value', newSelected.getAttribute(VALUE_ATTR))
@@ -877,20 +887,279 @@ const List = React.forwardRef<HTMLDivElement, ListProps>((props, forwardedRef) =
 })
 
 /**
- * Renders the command menu in a Radix Dialog.
+ * Renders the command menu in a dialog, elevated to the top layer with the
+ * native [Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API).
+ * The popover closes itself on Escape and clicks outside, and the overlay
+ * closes it on click. The Dialog renders only while `open`, and stays
+ * mounted briefly afterwards while its exit animation plays.
  */
 const Dialog = React.forwardRef<HTMLDivElement, DialogProps>((props, forwardedRef) => {
   const { open, onOpenChange, overlayClassName, contentClassName, container, ...etc } = props
-  return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
-      <RadixDialog.Portal container={container}>
-        <RadixDialog.Overlay cmdk-overlay="" className={overlayClassName} />
-        <RadixDialog.Content aria-label={props.label} cmdk-dialog="" className={contentClassName}>
-          <Command ref={forwardedRef} {...etc} />
-        </RadixDialog.Content>
-      </RadixDialog.Portal>
-    </RadixDialog.Root>
+  const propsRef = useAsRef(props)
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const dialogRef = React.useRef<HTMLDivElement>(null)
+  /** Whether the Dialog is playing its exit animation, before it unmounts. */
+  const [exiting, setExiting] = React.useState(false)
+  const exitingRef = React.useRef(false)
+  const finishingRef = React.useRef(false)
+  /** Whether the exit animation already ran for the current `open` cycle. */
+  const exitDoneRef = React.useRef(false)
+  /** How many popovers were nested inside the Dialog when Escape was pressed. */
+  const nestedCountRef = React.useRef(0)
+  const prevOpenRef = React.useRef(open)
+  const pendingExitRef = React.useRef<{
+    element: HTMLElement
+    timer: ReturnType<typeof setTimeout>
+    onTransitionEnd: (event: TransitionEvent) => void
+    onAnimationEnd: (event: AnimationEvent) => void
+  } | null>(null)
+
+  function setExitingState(value: boolean) {
+    exitingRef.current = value
+    setExiting(value)
+  }
+
+  /**
+   * When `open` turns false, keep the content mounted so the exit animation
+   * can play, unmounting once it finishes. Runs during render, the React
+   * equivalent of `getDerivedStateFromProps`.
+   */
+  if (prevOpenRef.current !== open) {
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = open
+    if (wasOpen && !open && !exitDoneRef.current) setExitingState(true)
+    else if (open) setExitingState(false)
+  }
+
+  /** Show the popover when open, or cancel a pending exit when reopening. */
+  useLayoutEffect(() => {
+    const element = rootRef.current
+    if (!element || typeof element.showPopover !== 'function') {
+      // Without the Popover API there is no exit animation to wait for
+      if (!open) setExitingState(false)
+      return
+    }
+
+    if (open) {
+      cancelPendingExit()
+      finishingRef.current = false
+      exitDoneRef.current = false
+      if (!isPopoverOpen(element)) element.showPopover()
+    } else if (isPopoverOpen(element)) {
+      // The consumer closed the Dialog with the `open` prop, the exit
+      // animation (started by the render update) schedules its own finish
+      scheduleExitFinish(element)
+    }
+  }, [open, container])
+
+  /**
+   * The popover is `manual`, so Escape and clicks outside are closed by the
+   * Dialog itself. This keeps the element in the top layer while the exit
+   * animation plays, which the browser's own light dismiss would skip.
+   */
+  React.useEffect(() => {
+    const element = rootRef.current
+    if (!element || !open) return
+    const onKeyDownCapture = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      // Read the nested popover count during capture, before React state
+      // updates from other Escape handlers can flush and race the check
+      nestedCountRef.current = element.querySelectorAll(`:popover-open:not([data-state="closed"])`).length
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      // Bubble phase, so consumer `onKeyDown` handlers (for example the
+      // documented page-stepping pattern) run first and can preventDefault
+      // to opt out of the Dialog's own dismissal
+      if (event.defaultPrevented) return
+      if (event.key !== 'Escape') return
+      if (isPopoverOpen(element)) {
+        // Only dismiss when no popover nested inside the Dialog is open, so
+        // submenus can handle Escape and step back a level first. Popovers
+        // that are already animating out (`data-state="closed"`) do not
+        // count, so a second quick Escape dismisses the Dialog itself.
+        if (nestedCountRef.current > 0) return
+        event.preventDefault()
+        startExit(element)
+        return
+      }
+      // Without the Popover API the Dialog is rendered in place, Escape
+      // should still dismiss it
+      if (typeof element.showPopover !== 'function') {
+        event.preventDefault()
+        startExit(element)
+      }
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (element.contains(event.target as Node)) return
+      if (typeof element.showPopover === 'function' && !isPopoverOpen(element)) return
+      startExit(element)
+    }
+    document.addEventListener('keydown', onKeyDownCapture, true)
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDownCapture, true)
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [open])
+
+  /**
+   * The only hide is the one after the exit animation, clean up its flag.
+   * Other unexpected hides close the Dialog without an animation.
+   */
+  React.useEffect(() => {
+    const element = rootRef.current
+    if (!element) return
+    const onToggle = (event: PopoverToggleEvent) => {
+      if (event.newState !== 'closed') return
+      if (finishingRef.current) {
+        finishingRef.current = false
+        return
+      }
+      startExit(element)
+    }
+    element.addEventListener('toggle', onToggle)
+    return () => element.removeEventListener('toggle', onToggle)
+  }, [open])
+
+  /**
+   * Move focus into the Dialog when it opens. Restoring focus happens in
+   * `finishExit`, after the popover leaves the top layer, because focus
+   * cannot leave the top layer while the Dialog is showing.
+   */
+  const previouslyFocusedRef = React.useRef<HTMLElement | null>(null)
+
+  useLayoutEffect(() => {
+    const element = rootRef.current
+    if (!element || !open) return
+    previouslyFocusedRef.current = document.activeElement as HTMLElement | null
+    const input = element.querySelector<HTMLElement>(`[cmdk-input]`)
+    ;(input ?? dialogRef.current)?.focus()
+  }, [open])
+
+  /** Lock body scrolling while the Dialog is open, as the previous Dialog did. */
+  useLayoutEffect(() => {
+    if (!open) return
+    const { body, documentElement } = document
+    const scrollbarWidth = window.innerWidth - documentElement.clientWidth
+    const originalOverflow = body.style.overflow
+    const originalPaddingRight = body.style.paddingRight
+    body.style.overflow = 'hidden'
+    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`
+    return () => {
+      body.style.overflow = originalOverflow
+      body.style.paddingRight = originalPaddingRight
+    }
+  }, [open])
+
+  /** Never leave a pending exit running behind, for example when unmounting. */
+  React.useEffect(() => {
+    return () => cancelPendingExit()
+  }, [])
+
+  /** Begin the exit: report the close, animate out, then unmount. */
+  function startExit(element: HTMLElement) {
+    if (exitingRef.current) return
+    setExitingState(true)
+    propsRef.current.onOpenChange?.(false)
+    scheduleExitFinish(element)
+  }
+
+  function cancelPendingExit() {
+    const pending = pendingExitRef.current
+    if (!pending) return
+    clearTimeout(pending.timer)
+    pending.element.removeEventListener('transitionend', pending.onTransitionEnd, true)
+    pending.element.removeEventListener('animationend', pending.onAnimationEnd, true)
+    pendingExitRef.current = null
+  }
+
+  function finishExit() {
+    cancelPendingExit()
+    exitDoneRef.current = true
+    // Now the popover can leave the top layer, nothing is animating anymore
+    finishingRef.current = true
+    const element = rootRef.current
+    if (isPopoverOpen(element)) element!.hidePopover()
+    previouslyFocusedRef.current?.focus?.()
+    setExitingState(false)
+  }
+
+  /**
+   * Unmount the Dialog after its exit animation finished. The exit is driven
+   * by CSS on `[data-state='closed']`, so a transition or animation ending on
+   * the overlay element signals the end, with the computed durations of the
+   * Dialog as a fallback.
+   */
+  function scheduleExitFinish(element: HTMLElement) {
+    cancelPendingExit()
+
+    const duration = getExitDuration(element) * 1000
+    const onTransitionEnd = (event: TransitionEvent) => {
+      // Ignore bubbled events from children, only the overlay itself counts
+      if (event.target === element) finishExit()
+    }
+    const onAnimationEnd = (event: AnimationEvent) => {
+      if (event.target === element) finishExit()
+    }
+
+    if (duration > 0) {
+      element.addEventListener('transitionend', onTransitionEnd, true)
+      element.addEventListener('animationend', onAnimationEnd, true)
+      const timer = setTimeout(finishExit, duration + 50)
+      pendingExitRef.current = { element, timer, onTransitionEnd, onAnimationEnd }
+    } else {
+      // No exit animation is configured, unmount right away
+      finishExit()
+    }
+  }
+
+  if (!open && !exiting) return null
+
+  const dataState = exiting ? 'closed' : 'open'
+  const content = (
+    // `popover` is typed with a cast, it is missing from older React types.
+    <div
+      ref={rootRef}
+      cmdk-overlay=""
+      data-state={dataState}
+      {...({ popover: 'manual' } as any)}
+      className={overlayClassName}
+      style={overlayResetStyles}
+      onPointerDown={(event) => {
+        // Clicking the overlay itself (not the dialog content) closes the Dialog.
+        if (event.target !== event.currentTarget) return
+        // Ignore right clicks, and ctrl+click which is right click on Mac.
+        const isCtrlLeftClick = event.button === 0 && event.ctrlKey
+        if (event.button !== 0 || isCtrlLeftClick) return
+        const element = rootRef.current
+        if (element) startExit(element)
+      }}
+    >
+      <div
+        ref={dialogRef}
+        cmdk-dialog=""
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.label}
+        data-state={dataState}
+        tabIndex={-1}
+        className={contentClassName}
+        onKeyDown={(event) => {
+          // The Popover API does not trap focus, keep Tab within the dialog.
+          trapFocus(event, dialogRef.current)
+        }}
+      >
+        <Command ref={forwardedRef} {...etc} />
+      </div>
+    </div>
   )
+
+  // The Popover API elevates the dialog to the top layer from wherever it is
+  // rendered, so a portal is only needed when a `container` is provided.
+  if (container) return createPortal(content, container)
+  return content
 })
 
 /**
@@ -959,6 +1228,186 @@ export { Loading as CommandLoading }
  *
  *
  */
+
+/** Fired on the popover element whenever it is shown or hidden. */
+type PopoverToggleEvent = Event & {
+  oldState?: string
+  newState?: string
+}
+
+/**
+ * Resets the user-agent styles that the Popover API applies to the overlay,
+ * so it is invisible and covers the viewport by default, just like the
+ * previous Dialog's overlay. Style it with CSS using `[cmdk-overlay]`.
+ */
+const overlayResetStyles = {
+  background: 'transparent',
+  border: 'none',
+  padding: 0,
+  color: 'inherit',
+  overflow: 'visible',
+  width: 'auto',
+  height: 'auto',
+} as const
+
+function composeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
+  return (node: T) => {
+    for (const ref of refs) {
+      if (!ref) continue
+      if (typeof ref === 'function') {
+        ref(node)
+      } else {
+        ;(ref as React.MutableRefObject<T>).current = node
+      }
+    }
+  }
+}
+
+function mergeSlotProps(slotProps: Record<string, any>, childProps: Record<string, any>) {
+  const merged: Record<string, any> = { ...childProps }
+
+  for (const key in childProps) {
+    const slotValue = slotProps[key]
+    const childValue = childProps[key]
+
+    if (/^on[A-Z]/.test(key)) {
+      // Handlers compose, the child's handler runs first
+      if (slotValue && childValue) {
+        merged[key] = (...args: any[]) => {
+          const result = childValue(...args)
+          slotValue(...args)
+          return result
+        }
+      } else if (slotValue) {
+        merged[key] = slotValue
+      }
+    } else if (key === 'style') {
+      merged[key] = { ...slotValue, ...childValue }
+    } else if (key === 'className') {
+      merged[key] = [slotValue, childValue].filter(Boolean).join(' ')
+    }
+  }
+
+  return { ...slotProps, ...merged }
+}
+
+/**
+ * Minimal replacement for Radix's `Slot`: merges the props of the component
+ * using `asChild` onto its single child element.
+ */
+const Slot = React.forwardRef<any, Record<string, any>>((props, forwardedRef) => {
+  const { children, ...slotProps } = props
+
+  if (!React.isValidElement(children)) {
+    if (children || children === 0) {
+      throw new Error('`asChild` requires a single React element child.')
+    }
+    return null
+  }
+
+  const child = children as React.ReactElement<any>
+  const childRef = child.props.ref ?? (child as any).ref
+
+  return React.cloneElement(child, {
+    ...mergeSlotProps(slotProps, child.props),
+    ref: composeRefs(forwardedRef, childRef),
+  })
+})
+
+/**
+ * Minimal replacement for Radix's `Primitive`: renders a plain element, or
+ * merges all props onto the single child element when `asChild` is passed.
+ */
+function createPrimitive<P>(tag: 'div' | 'input', displayName: string) {
+  const Primitive = React.forwardRef<any, P>((props, forwardedRef) => {
+    const { asChild, children, ...etc }: any = props
+
+    if (asChild) {
+      return (
+        <Slot {...etc} ref={forwardedRef}>
+          {children}
+        </Slot>
+      )
+    }
+
+    return React.createElement(tag, { ...etc, ref: forwardedRef }, children)
+  })
+
+  Primitive.displayName = displayName
+  return Primitive
+}
+
+const Primitive = {
+  div: createPrimitive<React.ComponentPropsWithoutRef<'div'> & { asChild?: boolean }>('div', 'Primitive.div'),
+  input: createPrimitive<React.ComponentPropsWithoutRef<'input'> & { asChild?: boolean }>('input', 'Primitive.input'),
+}
+
+/**
+ * Whether the element is a currently showing popover. Returns false on
+ * engines without the Popover API, where `:popover-open` would throw.
+ */
+function isPopoverOpen(element: HTMLElement | null) {
+  return !!element && typeof element.showPopover === 'function' && element.matches(':popover-open')
+}
+
+/**
+ * The longest transition or animation duration within the element, in
+ * seconds. Used to know how long a Dialog's exit animation runs.
+ */
+function getExitDuration(element: HTMLElement) {
+  let max = 0
+
+  const elements = [element, ...Array.from(element.querySelectorAll<HTMLElement>('*'))]
+
+  for (const el of elements) {
+    const style = getComputedStyle(el)
+
+    const durations = (style.transitionDuration || '').split(',').map(parseFloat)
+    const delays = (style.transitionDelay || '').split(',').map(parseFloat)
+    durations.forEach((duration, index) => {
+      max = Math.max(max, duration + (delays[index] || 0))
+    })
+
+    const isInfinite = (style.animationIterationCount || '').includes('infinite')
+    if (!isInfinite) {
+      const animationDurations = (style.animationDuration || '').split(',').map(parseFloat)
+      const animationDelays = (style.animationDelay || '').split(',').map(parseFloat)
+      animationDurations.forEach((duration, index) => {
+        max = Math.max(max, duration + (animationDelays[index] || 0))
+      })
+    }
+  }
+
+  // Cap runaway values, for example a very long transition on a child
+  return Math.min(max, 10)
+}
+
+/** Keeps keyboard focus within the dialog, as the focus-trapped Dialog did. */
+function trapFocus(event: React.KeyboardEvent, container: HTMLElement | null) {
+  if (event.key !== 'Tab' || !container) return
+
+  const focusableElements = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+  if (focusableElements.length === 0) {
+    event.preventDefault()
+    return
+  }
+
+  const first = focusableElements[0]
+  const last = focusableElements[focusableElements.length - 1]
+  const activeElement = document.activeElement
+
+  if (event.shiftKey) {
+    if (!container.contains(activeElement) || activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    }
+  } else {
+    if (!container.contains(activeElement) || activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+}
 
 function findNextSibling(el: Element, selector: string) {
   let sibling = el.nextElementSibling

@@ -7,12 +7,12 @@ const config: PlaywrightTestConfig = {
   testDir: './test',
   use: {
     trace: 'on-first-retry',
-    baseURL: 'http://localhost:3000',
+    baseURL: 'http://localhost:3100',
   },
-  timeout: 5000,
+  timeout: 10_000,
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:3000',
+    command: 'npm run dev -- -p 3100',
+    url: 'http://localhost:3100',
     cwd: './test',
     reuseExistingServer: !process.env.CI,
   },

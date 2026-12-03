@@ -1,6 +1,6 @@
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { Command } from 'cmdk'
-import * as Portal from '@radix-ui/react-portal'
 
 const Page = () => {
   const [render, setRender] = React.useState(false)
@@ -19,9 +19,10 @@ const Page = () => {
       </button>
       <Command className="root">
         <Command.Input value={search} onValueChange={setSearch} placeholder="Search…" className="input" />
-
-        <Portal.Root data-portal="true">
-          {open && (
+      </Command>
+      {createPortal(
+        open && (
+          <div data-portal="true">
             <Command.List className="list">
               <Command.Item className="item">Apple</Command.Item>
               <Command.Item className="item">Banana</Command.Item>
@@ -48,9 +49,10 @@ const Page = () => {
               <Command.Item className="item">Yuzu</Command.Item>
               <Command.Item className="item">Zucchini</Command.Item>
             </Command.List>
-          )}
-        </Portal.Root>
-      </Command>
+          </div>
+        ),
+        document.body,
+      )}
     </div>
   )
 }

@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test'
 test.describe('arrow keybinds', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/keybinds')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('arrow up/down changes selected item', async ({ page }) => {
@@ -37,6 +39,8 @@ test.describe('arrow keybinds', async () => {
 test.describe('vim jk keybinds', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/keybinds')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('ctrl j/k changes selected item', async ({ page }) => {
@@ -71,6 +75,8 @@ test.describe('vim jk keybinds', async () => {
 test.describe('vim np keybinds', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/keybinds')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('ctrl n/p changes selected item', async ({ page }) => {
@@ -105,6 +111,8 @@ test.describe('vim np keybinds', async () => {
 test.describe('no-vim keybinds', async () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/keybinds?noVim=true')
+    // Wait for hydration: the first item is only selected after the store mounts
+    await expect(page.locator(`[cmdk-item][aria-selected="true"]`)).toHaveCount(1)
   })
 
   test('ctrl j/k does nothing', async ({ page }) => {
