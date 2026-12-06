@@ -249,7 +249,12 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>((props, forwarded
           }
 
           schedule(7, () => {
-            state.current.selectedItemId = getSelectedItem()?.id
+            // Match on the value rather than aria-selected: items may not have rendered the new
+            // selection yet (StrictMode runs layout effects twice in development).
+            const selected = Array.from(listInnerRef.current?.querySelectorAll(ITEM_SELECTOR) || []).find(
+              (item) => item.getAttribute(VALUE_ATTR) === state.current.value,
+            )
+            state.current.selectedItemId = selected?.id
             store.emit()
           })
 
