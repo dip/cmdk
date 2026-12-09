@@ -216,7 +216,7 @@ Item that becomes active on pointer enter. You should provide a unique `value` f
 ```tsx
 <Command.Item
   onSelect={(value) => console.log('Selected', value)}
-  // Value is implicity "apple" because of the provided text content
+  // Value is implicitly "apple" because of the provided text content
 >
   Apple
 </Command.Item>
@@ -231,7 +231,7 @@ You can also provide a `keywords` prop to help with filtering. Keywords are trim
 ```tsx
 <Command.Item
   onSelect={(value) => console.log('Selected', value)}
-  // Value is implicity "apple" because of the provided text content
+  // Value is implicitly "apple" because of the provided text content
 >
   Apple
 </Command.Item>
