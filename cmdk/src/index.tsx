@@ -321,15 +321,19 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>((props, forwarded
           state.current.filtered.items.delete(id)
           const selectedItem = getSelectedItem()
 
-          // Batch this, multiple items could be removed in one pass
+          // Batch filtering/emit: multiple items can unmount in one pass and we should
+          // not re-filter or re-emit for each one.
           schedule(4, () => {
             filterItems()
-
-            // The item removed have been the selected one,
-            // so selection should be moved to the first
-            if (selectedItem?.getAttribute('id') === id) selectFirstItem()
-
             store.emit()
+          })
+
+          // Reselection gets its own slot per unmounted id so the check runs for every
+          // item, not just whichever happened to unmount last. Without this, several
+          // items unmounting at once share the key `4` and the previous callbacks —
+          // each carrying its own `id` in a closure — get overwritten.
+          schedule(`reselect-${id}`, () => {
+            if (selectedItem?.getAttribute('id') === id) selectFirstItem()
           })
         }
       },
