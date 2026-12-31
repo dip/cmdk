@@ -396,13 +396,18 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>((props, forwarded
     // Sort groups to bottom (pushes all non-grouped items to the top)
     const listInsertionElement = listInnerRef.current
 
-    // Sort the items
-    getValidItems()
-      .sort((a, b) => {
-        const valueA = a.getAttribute('id')
-        const valueB = b.getAttribute('id')
-        return (scores.get(valueB) ?? 0) - (scores.get(valueA) ?? 0)
-      })
+    // Sort the items, including disabled ones. getValidItems() skips them, which
+    // leaves disabled matches above better enabled matches. Rank from the current
+    // search so forceMount items, which are not re-scored in filterItems(), do not
+    // keep the empty-search score and jump above real matches.
+    const rank = (item: Element) => {
+      const id = item.getAttribute('id') ?? ''
+      const current = ids.current.get(id)
+      return current ? score(current.value, current.keywords) : scores.get(id) ?? 0
+    }
+
+    Array.from(listInnerRef.current?.querySelectorAll(ITEM_SELECTOR) || [])
+      .sort((a, b) => rank(b) - rank(a))
       .forEach((item) => {
         const group = item.closest(GROUP_ITEMS_SELECTOR)
 
